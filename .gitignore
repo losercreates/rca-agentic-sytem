@@ -1,0 +1,24 @@
+# Build artifacts
+build/
+cmake-build-*/
+out/
+*.o
+*.a
+*.so
+
+# Environment & secrets
+.env
+*.local.env
+
+# Generated synthetic telemetry (keep .gitkeep)
+data/synthetic/*/
+!data/synthetic/.gitkeep
+
+# IDE & OS
+.vscode/
+.idea/
+.cache/
+*.swp
+__pycache__/
+*.pyc
+.pytest_cache/
