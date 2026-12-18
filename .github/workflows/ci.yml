@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+
+jobs:
+  build-and-verify:
+    name: Build, Test & Synthetic Telemetry (Ubuntu 24.04)
+    runs-on: ubuntu-24.04
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: rca_engine
+          POSTGRES_USER: rca_app
+          POSTGRES_PASSWORD: ci_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rca_app -d rca_engine"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGDATABASE: rca_engine
+      PGUSER: rca_app
+      PGPASSWORD: ci_test_password
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: 6379
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install C++20 dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build pkg-config \
+            libpq-dev libpqxx-dev libhiredis-dev nlohmann-json3-dev \
+            libspdlog-dev libssl-dev libgtest-dev postgresql-client redis-tools
+
+      - name: Apply SQL migrations
+        run: ./scripts/migrate.sh
+
+      - name: Configure and build C++20 project
+        run: |
+          cmake --preset debug
+          cmake --build --preset debug --parallel
+
+      - name: Run GoogleTest suite (ctest)
+        run: ctest --preset debug --output-on-failure
+
+      - name: Run CLI health check
+        run: ./build/debug/rca_engine --health-check
+
+      - name: Generate and validate synthetic outage scenarios
+        run: python3 -m scripts.synthetic.generate_scenarios --seed 42 --validate
