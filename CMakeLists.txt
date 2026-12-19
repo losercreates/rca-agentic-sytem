@@ -29,9 +29,35 @@ else()
     set(RCA_HIREDIS_TARGET PkgConfig::HIREDIS)
 endif()
 
+# Ubuntu 24.04's packaged libpqxx (7.8.x) is built with C++17 (without std::source_location).
+# Compile the libpqxx wrapper target as C++17 so Debug (-O0) builds match libpqxx.so's ABI.
+add_library(rca_db STATIC
+    src/db/pg_client.cpp
+)
+
+set_target_properties(rca_db PROPERTIES
+    CXX_STANDARD 17
+    CXX_STANDARD_REQUIRED ON
+    CXX_EXTENSIONS OFF
+)
+
+target_include_directories(rca_db
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+target_compile_options(rca_db
+    PRIVATE
+        $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic -Wconversion>
+)
+
+target_link_libraries(rca_db
+    PUBLIC
+        ${RCA_PQXX_TARGET}
+)
+
 add_library(rca_core STATIC
     src/config/config.cpp
-    src/db/pg_client.cpp
     src/redis/redis_client.cpp
 )
 
@@ -47,9 +73,9 @@ target_compile_options(rca_core
 
 target_link_libraries(rca_core
     PUBLIC
+        rca_db
         nlohmann_json::nlohmann_json
         spdlog::spdlog
-        ${RCA_PQXX_TARGET}
         ${RCA_HIREDIS_TARGET}
         OpenSSL::SSL
         OpenSSL::Crypto

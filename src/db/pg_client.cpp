@@ -1,11 +1,16 @@
 #include "rca/db/pg_client.hpp"
 
+#include <pqxx/pqxx>
+
 #include <stdexcept>
 #include <utility>
 
 namespace rca::db {
 
 PgClient::PgClient(config::PostgresConfig config) : config_(std::move(config)) {}
+PgClient::~PgClient() = default;
+PgClient::PgClient(PgClient&&) noexcept = default;
+PgClient& PgClient::operator=(PgClient&&) noexcept = default;
 
 void PgClient::connect() {
     if (conn_ && conn_->is_open()) {

@@ -4,9 +4,11 @@
 #include <string>
 #include <vector>
 
-#include <pqxx/pqxx>
-
 #include "rca/config/config.hpp"
+
+namespace pqxx {
+class connection;
+}
 
 namespace rca::db {
 
@@ -19,12 +21,12 @@ struct SchemaStatus {
 class PgClient {
 public:
     explicit PgClient(config::PostgresConfig config);
-    ~PgClient() = default;
+    ~PgClient();
 
     PgClient(const PgClient&) = delete;
     PgClient& operator=(const PgClient&) = delete;
-    PgClient(PgClient&&) noexcept = default;
-    PgClient& operator=(PgClient&&) noexcept = default;
+    PgClient(PgClient&&) noexcept;
+    PgClient& operator=(PgClient&&) noexcept;
 
     /// Opens connection if not already connected. Throws std::runtime_error on failure
     /// (without exposing credentials).
