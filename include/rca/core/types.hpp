@@ -148,6 +148,82 @@ struct RcaReport {
     int total_latency_ms = 0;
 };
 
+struct LogSearchQuery {
+    std::string incident_id;
+    std::optional<std::string> service;
+    std::optional<std::string> severity;
+    std::optional<std::string> query;
+    std::optional<std::string> start_ts;
+    std::optional<std::string> end_ts;
+    int limit = 20;  // Clamped to [1, 50]
+};
+
+struct MetricQuery {
+    std::string incident_id;
+    std::optional<std::string> service;
+    std::optional<std::string> metric_name;
+    std::optional<std::string> start_ts;
+    std::optional<std::string> end_ts;
+    bool only_anomalies = false;
+};
+
+struct MetricWindowSummary {
+    std::string metric_window_id;
+    std::string service;
+    std::string metric_name;
+    std::string unit;
+    std::string window_start;
+    std::string window_end;
+    double min_val = 0.0;
+    double max_val = 0.0;
+    double avg_val = 0.0;
+    double p95_val = 0.0;
+    int sample_count = 0;
+    bool any_anomaly = false;
+};
+
+struct TraceSearchQuery {
+    std::string incident_id;
+    std::optional<std::string> service;
+    std::optional<std::string> start_ts;
+    std::optional<std::string> end_ts;
+    int limit = 10;  // Clamped to [1, 50]
+};
+
+struct ErrorTraceSummary {
+    std::string trace_id;
+    std::string root_service;
+    std::string root_operation;
+    std::string start_ts;
+    double total_duration_ms = 0.0;
+    int span_count = 0;
+    int error_span_count = 0;
+    std::vector<std::string> error_span_ids;
+};
+
+struct DeployQuery {
+    std::string incident_id;
+    std::optional<std::string> service;
+    std::optional<std::string> anchor_ts;
+    int window_minutes = 60;  // Clamped to [1, 1440]
+};
+
+struct IngestionStats {
+    std::string incident_id;
+    std::string stream_key;
+    int raw_log_count = 0;
+    int cluster_count = 0;
+    double compression_ratio = 0.0;
+    int metric_count = 0;
+    int span_count = 0;
+    int deploy_count = 0;
+    long long publish_ms = 0;
+    long long consume_ms = 0;
+    long long cluster_ms = 0;
+    long long db_write_ms = 0;
+    long long total_ms = 0;
+};
+
 inline void to_json(nlohmann::json& j, const RcaClaim& c) {
     j = nlohmann::json{{"claim", c.claim}, {"evidence_ids", c.evidence_ids}};
 }

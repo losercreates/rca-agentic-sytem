@@ -33,6 +33,7 @@ endif()
 # Compile the libpqxx wrapper target as C++17 so Debug (-O0) builds match libpqxx.so's ABI.
 add_library(rca_db STATIC
     src/db/pg_client.cpp
+    src/db/telemetry_repo.cpp
 )
 
 set_target_properties(rca_db PROPERTIES
@@ -59,6 +60,9 @@ target_link_libraries(rca_db
 add_library(rca_core STATIC
     src/config/config.cpp
     src/redis/redis_client.cpp
+    src/ingest/drain_clusterer.cpp
+    src/ingest/bundle_loader.cpp
+    src/ingest/stream_ingestor.cpp
 )
 
 target_include_directories(rca_core

@@ -71,11 +71,14 @@ jobs:
           cmake --preset debug
           cmake --build --preset debug --parallel
 
+      - name: Generate and validate synthetic outage scenarios
+        run: python3 -m scripts.synthetic.generate_scenarios --seed 42 --validate
+
       - name: Run GoogleTest suite (ctest)
         run: ctest --preset debug --output-on-failure
 
-      - name: Run CLI health check
-        run: ./build/debug/rca_engine --health-check
-
-      - name: Generate and validate synthetic outage scenarios
-        run: python3 -m scripts.synthetic.generate_scenarios --seed 42 --validate
+      - name: Run CLI health check and full synthetic ingestion
+        run: |
+          ./build/debug/rca_engine --health-check
+          ./build/debug/rca_engine --ingest-all data/synthetic
+          ./build/debug/rca_engine --clusters inc_syn_04_bad_config_deploy --limit 10

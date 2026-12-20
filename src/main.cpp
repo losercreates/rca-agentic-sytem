@@ -1,19 +1,30 @@
+#include <nlohmann/json.hpp>
 #include <spdlog/spdlog.h>
 
+#include <algorithm>
 #include <exception>
+#include <filesystem>
 #include <iostream>
+#include <string>
 #include <string_view>
+#include <vector>
 
 #include "rca/config/config.hpp"
 #include "rca/db/pg_client.hpp"
+#include "rca/db/telemetry_repo.hpp"
+#include "rca/ingest/bundle_loader.hpp"
+#include "rca/ingest/stream_ingestor.hpp"
 #include "rca/redis/redis_client.hpp"
 
 namespace {
 
 void print_usage(std::string_view prog) {
-    std::cout << "Usage: " << prog << " [--health-check | --help]\n"
-              << "  --health-check   Verify PostgreSQL 16 schema and Redis 7 connectivity\n"
-              << "  --help           Show this help message\n";
+    std::cout << "Usage: " << prog << " <command>\n"
+              << "  --health-check                 Verify PostgreSQL 16 schema and Redis 7 connectivity\n"
+              << "  --ingest <bundle_dir>          Publish bundle to Redis Streams, cluster, and persist\n"
+              << "  --ingest-all <synthetic_root>  Ingest all scenario subdirectories under root\n"
+              << "  --clusters <incident_id> [--limit N]  Show top anomaly clusters for an incident\n"
+              << "  --help                         Show this help message\n";
 }
 
 int run_health_check() {
@@ -53,6 +64,100 @@ int run_health_check() {
     return 0;
 }
 
+nlohmann::json stats_to_json(const rca::core::IngestionStats& s) {
+    return nlohmann::json{
+        {"incident_id", s.incident_id},
+        {"stream_key", s.stream_key},
+        {"raw_log_count", s.raw_log_count},
+        {"cluster_count", s.cluster_count},
+        {"compression_ratio", s.compression_ratio},
+        {"metric_count", s.metric_count},
+        {"span_count", s.span_count},
+        {"deploy_count", s.deploy_count},
+        {"publish_ms", s.publish_ms},
+        {"consume_ms", s.consume_ms},
+        {"cluster_ms", s.cluster_ms},
+        {"db_write_ms", s.db_write_ms},
+        {"total_ms", s.total_ms},
+    };
+}
+
+int run_ingest_one(const std::filesystem::path& bundle_dir) {
+    const auto cfg = rca::config::AppConfig::load();
+    rca::db::PgClient pg(cfg.postgres);
+    rca::db::TelemetryRepo repo(pg);
+    rca::redis::RedisClient redis(cfg.redis);
+    rca::ingest::StreamIngestor ingestor(redis, repo);
+
+    const auto bundle = rca::ingest::BundleLoader::load_directory(bundle_dir);
+    const auto stream_key =
+        rca::ingest::StreamIngestor::default_stream_key(bundle.incident.incident_id);
+    const auto stats = ingestor.ingest_bundle(bundle, stream_key);
+
+    std::cout << stats_to_json(stats).dump(2) << '\n';
+    return 0;
+}
+
+int run_ingest_all(const std::filesystem::path& root_dir) {
+    if (!std::filesystem::exists(root_dir) || !std::filesystem::is_directory(root_dir)) {
+        spdlog::error("Synthetic root directory does not exist: {}", root_dir.string());
+        return 1;
+    }
+
+    std::vector<std::filesystem::path> dirs;
+    for (const auto& entry : std::filesystem::directory_iterator(root_dir)) {
+        if (entry.is_directory() && std::filesystem::exists(entry.path() / "incident.json")) {
+            dirs.push_back(entry.path());
+        }
+    }
+    std::sort(dirs.begin(), dirs.end());
+
+    if (dirs.empty()) {
+        spdlog::error("No scenario bundles found under {}", root_dir.string());
+        return 1;
+    }
+
+    const auto cfg = rca::config::AppConfig::load();
+    rca::db::PgClient pg(cfg.postgres);
+    rca::db::TelemetryRepo repo(pg);
+    rca::redis::RedisClient redis(cfg.redis);
+    rca::ingest::StreamIngestor ingestor(redis, repo);
+
+    nlohmann::json results = nlohmann::json::array();
+    for (const auto& dir : dirs) {
+        const auto bundle = rca::ingest::BundleLoader::load_directory(dir);
+        const auto stream_key =
+            rca::ingest::StreamIngestor::default_stream_key(bundle.incident.incident_id);
+        const auto stats = ingestor.ingest_bundle(bundle, stream_key);
+        results.push_back(stats_to_json(stats));
+    }
+
+    std::cout << results.dump(2) << '\n';
+    return 0;
+}
+
+int run_clusters(const std::string& incident_id, int limit) {
+    const auto cfg = rca::config::AppConfig::load();
+    rca::db::PgClient pg(cfg.postgres);
+    rca::db::TelemetryRepo repo(pg);
+
+    const auto clusters = repo.get_top_log_clusters(incident_id, limit);
+    nlohmann::json arr = nlohmann::json::array();
+    for (const auto& c : clusters) {
+        arr.push_back({
+            {"cluster_id", c.cluster_id},
+            {"service", c.service},
+            {"severity", c.severity},
+            {"occurrence_count", c.occurrence_count},
+            {"anomaly_score", c.anomaly_score},
+            {"template", c.template_str},
+            {"sample_log_id", c.sample_log_id.value_or("")},
+        });
+    }
+    std::cout << arr.dump(2) << '\n';
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -69,7 +174,20 @@ int main(int argc, char* argv[]) {
         if (arg == "--health-check") {
             return run_health_check();
         }
-        spdlog::error("Unknown option: {}", arg);
+        if (arg == "--ingest" && argc >= 3) {
+            return run_ingest_one(argv[2]);
+        }
+        if (arg == "--ingest-all" && argc >= 3) {
+            return run_ingest_all(argv[2]);
+        }
+        if (arg == "--clusters" && argc >= 3) {
+            int limit = 20;
+            if (argc >= 5 && std::string_view(argv[3]) == "--limit") {
+                limit = std::stoi(argv[4]);
+            }
+            return run_clusters(argv[2], limit);
+        }
+        spdlog::error("Invalid arguments");
         print_usage(argv[0]);
         return 2;
     } catch (const std::exception& ex) {
