@@ -71,3 +71,57 @@ gtest_discover_tests(integration_ingest_query_test
     PROPERTIES
         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
+
+add_executable(unit_citation_verifier_test
+    unit_citation_verifier_test.cpp
+)
+
+target_compile_options(unit_citation_verifier_test
+    PRIVATE
+        $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic -Wconversion>
+)
+
+target_link_libraries(unit_citation_verifier_test
+    PRIVATE
+        rca_core
+        GTest::gtest_main
+)
+
+gtest_discover_tests(unit_citation_verifier_test)
+
+add_executable(unit_llm_gateway_test
+    unit_llm_gateway_test.cpp
+)
+
+target_compile_options(unit_llm_gateway_test
+    PRIVATE
+        $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic -Wconversion>
+)
+
+target_link_libraries(unit_llm_gateway_test
+    PRIVATE
+        rca_core
+        GTest::gtest_main
+)
+
+gtest_discover_tests(unit_llm_gateway_test)
+
+add_executable(integration_investigator_test
+    integration_investigator_test.cpp
+)
+
+target_compile_options(integration_investigator_test
+    PRIVATE
+        $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic -Wconversion>
+)
+
+target_link_libraries(integration_investigator_test
+    PRIVATE
+        rca_core
+        GTest::gtest_main
+)
+
+gtest_discover_tests(integration_investigator_test
+    PROPERTIES
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)

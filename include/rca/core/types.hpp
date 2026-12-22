@@ -148,6 +148,15 @@ struct RcaReport {
     int total_latency_ms = 0;
 };
 
+struct VerificationResult {
+    bool valid = false;
+    std::vector<std::string> schema_errors;
+    std::vector<std::string> hallucinated_ids;
+    int total_citations = 0;
+    int verified_citations = 0;
+    double citation_precision = 0.0;
+};
+
 struct LogSearchQuery {
     std::string incident_id;
     std::optional<std::string> service;
@@ -263,6 +272,11 @@ inline void to_json(nlohmann::json& j, const RcaReport& r) {
         {"hallucinated_ids", r.hallucinated_ids},
         {"citation_precision", r.citation_precision},
         {"retry_count", r.retry_count},
+        {"total_tool_calls", r.total_tool_calls},
+        {"total_prompt_tokens", r.total_prompt_tokens},
+        {"total_completion_tokens", r.total_completion_tokens},
+        {"total_cost_usd", r.total_cost_usd},
+        {"total_latency_ms", r.total_latency_ms},
     };
 }
 

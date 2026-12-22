@@ -12,6 +12,7 @@ find_package(PkgConfig REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(spdlog CONFIG REQUIRED)
 find_package(OpenSSL REQUIRED)
+find_package(CURL REQUIRED)
 
 find_package(libpqxx CONFIG QUIET)
 if(TARGET libpqxx::pqxx)
@@ -34,6 +35,7 @@ endif()
 add_library(rca_db STATIC
     src/db/pg_client.cpp
     src/db/telemetry_repo.cpp
+    src/db/rca_repo.cpp
 )
 
 set_target_properties(rca_db PROPERTIES
@@ -63,6 +65,11 @@ add_library(rca_core STATIC
     src/ingest/drain_clusterer.cpp
     src/ingest/bundle_loader.cpp
     src/ingest/stream_ingestor.cpp
+    src/llm/http_client.cpp
+    src/llm/llm_gateway.cpp
+    src/agent/tool_router.cpp
+    src/agent/investigator.cpp
+    src/verify/citation_verifier.cpp
 )
 
 target_include_directories(rca_core
@@ -83,6 +90,7 @@ target_link_libraries(rca_core
         ${RCA_HIREDIS_TARGET}
         OpenSSL::SSL
         OpenSSL::Crypto
+        CURL::libcurl
 )
 
 add_executable(rca_engine

@@ -114,6 +114,34 @@ double parse_positive_double(const std::string& raw, const char* key) {
     return parsed;
 }
 
+double parse_non_negative_double(const std::string& raw, const char* key) {
+    double parsed = 0.0;
+    try {
+        std::size_t idx = 0;
+        parsed = std::stod(raw, &idx);
+        if (idx != raw.size() || parsed < 0.0) {
+            throw std::invalid_argument("must be >= 0");
+        }
+    } catch (const std::exception&) {
+        throw std::invalid_argument(std::string("Invalid non-negative number for ") + key);
+    }
+    return parsed;
+}
+
+int parse_non_negative_int(const std::string& raw, const char* key) {
+    int parsed = 0;
+    try {
+        std::size_t idx = 0;
+        parsed = std::stoi(raw, &idx);
+        if (idx != raw.size() || parsed < 0) {
+            throw std::invalid_argument("must be >= 0");
+        }
+    } catch (const std::exception&) {
+        throw std::invalid_argument(std::string("Invalid non-negative integer for ") + key);
+    }
+    return parsed;
+}
+
 std::string quote_conn_val(const std::string& val) {
     std::string out = "'";
     for (char c : val) {
@@ -174,14 +202,24 @@ AppConfig AppConfig::load(const std::optional<std::filesystem::path>& dotenv_pat
     cfg.llm.provider = get_setting(dotenv, "LLM_PROVIDER", "openrouter");
     cfg.llm.base_url = get_setting(dotenv, "LLM_BASE_URL", "https://openrouter.ai/api/v1");
     cfg.llm.api_key = get_setting(dotenv, "LLM_API_KEY", "");
-    cfg.llm.model = get_setting(dotenv, "LLM_MODEL", "google/gemini-2.5-flash");
+    cfg.llm.model = get_setting(dotenv, "LLM_MODEL", "google/gemini-3.8-flash");
     cfg.llm.max_tool_calls =
         parse_positive_int(get_setting(dotenv, "LLM_MAX_TOOL_CALLS", "6"), "LLM_MAX_TOOL_CALLS");
     cfg.llm.max_tokens_per_incident = parse_positive_int(
-        get_setting(dotenv, "LLM_MAX_TOKENS_PER_INCIDENT", "16000"), "LLM_MAX_TOKENS_PER_INCIDENT");
+        get_setting(dotenv, "LLM_MAX_TOKENS_PER_INCIDENT", "48000"), "LLM_MAX_TOKENS_PER_INCIDENT");
     cfg.llm.max_cost_usd_per_incident = parse_positive_double(
         get_setting(dotenv, "LLM_MAX_COST_USD_PER_INCIDENT", "0.05"),
         "LLM_MAX_COST_USD_PER_INCIDENT");
+    cfg.llm.http_timeout_ms = parse_positive_int(
+        get_setting(dotenv, "LLM_HTTP_TIMEOUT_MS", "45000"), "LLM_HTTP_TIMEOUT_MS");
+    cfg.llm.max_http_retries = parse_non_negative_int(
+        get_setting(dotenv, "LLM_MAX_HTTP_RETRIES", "3"), "LLM_MAX_HTTP_RETRIES");
+    cfg.llm.rate_limit_rps = parse_positive_double(
+        get_setting(dotenv, "LLM_RATE_LIMIT_RPS", "2.0"), "LLM_RATE_LIMIT_RPS");
+    cfg.llm.input_cost_per_1m_usd = parse_non_negative_double(
+        get_setting(dotenv, "LLM_INPUT_COST_PER_1M_USD", "0.15"), "LLM_INPUT_COST_PER_1M_USD");
+    cfg.llm.output_cost_per_1m_usd = parse_non_negative_double(
+        get_setting(dotenv, "LLM_OUTPUT_COST_PER_1M_USD", "0.60"), "LLM_OUTPUT_COST_PER_1M_USD");
 
     return cfg;
 }

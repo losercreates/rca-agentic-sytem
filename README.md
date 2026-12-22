@@ -17,7 +17,7 @@ See [PROJECT_SPEC.md](PROJECT_SPEC.md) for the full 5-phase architecture and [AG
 sudo apt-get update && sudo apt-get install -y \
   build-essential cmake ninja-build pkg-config \
   libpq-dev libpqxx-dev libhiredis-dev nlohmann-json3-dev \
-  libspdlog-dev libssl-dev libgtest-dev postgresql-client redis-tools
+  libspdlog-dev libssl-dev libcurl4-openssl-dev libgtest-dev postgresql-client redis-tools
 ```
 
 ### 2. Start PostgreSQL 16 & Redis 7 and Apply Migrations

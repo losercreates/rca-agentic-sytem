@@ -9,11 +9,15 @@
 #include <string_view>
 #include <vector>
 
+#include "rca/agent/investigator.hpp"
 #include "rca/config/config.hpp"
 #include "rca/db/pg_client.hpp"
+#include "rca/db/rca_repo.hpp"
 #include "rca/db/telemetry_repo.hpp"
 #include "rca/ingest/bundle_loader.hpp"
 #include "rca/ingest/stream_ingestor.hpp"
+#include "rca/llm/http_client.hpp"
+#include "rca/llm/llm_gateway.hpp"
 #include "rca/redis/redis_client.hpp"
 
 namespace {
@@ -24,6 +28,8 @@ void print_usage(std::string_view prog) {
               << "  --ingest <bundle_dir>          Publish bundle to Redis Streams, cluster, and persist\n"
               << "  --ingest-all <synthetic_root>  Ingest all scenario subdirectories under root\n"
               << "  --clusters <incident_id> [--limit N]  Show top anomaly clusters for an incident\n"
+              << "  --investigate <incident_id>    Run bounded LLM RCA investigation and verify citations\n"
+              << "  --report <incident_id>         Print stored RCA report and tool call trace\n"
               << "  --help                         Show this help message\n";
 }
 
@@ -158,6 +164,57 @@ int run_clusters(const std::string& incident_id, int limit) {
     return 0;
 }
 
+int run_investigate(const std::string& incident_id) {
+    const auto cfg = rca::config::AppConfig::load();
+    rca::db::PgClient pg(cfg.postgres);
+    rca::db::TelemetryRepo telemetry_repo(pg);
+    rca::db::RcaRepo rca_repo(pg);
+    rca::redis::RedisClient redis(cfg.redis);
+    rca::llm::CurlHttpClient http;
+    rca::llm::LlmGateway gateway(cfg.llm, http, &redis);
+    rca::agent::Investigator investigator(telemetry_repo, rca_repo, gateway);
+
+    const auto report = investigator.investigate(incident_id);
+    const nlohmann::json j = report;
+    std::cout << j.dump(2) << '\n';
+    return report.verified ? 0 : 1;
+}
+
+int run_report(const std::string& incident_id) {
+    const auto cfg = rca::config::AppConfig::load();
+    rca::db::PgClient pg(cfg.postgres);
+    rca::db::RcaRepo rca_repo(pg);
+
+    const auto report = rca_repo.get_latest_rca_report(incident_id);
+    if (!report.has_value()) {
+        spdlog::error("No RCA report found for incident: {}", incident_id);
+        return 1;
+    }
+    const auto calls = rca_repo.get_tool_calls(incident_id);
+    nlohmann::json calls_json = nlohmann::json::array();
+    for (const auto& tc : calls) {
+        calls_json.push_back({
+            {"step_index", tc.step_index},
+            {"step_type", tc.step_type},
+            {"tool_name", tc.tool_name},
+            {"tool_args", tc.tool_args},
+            {"returned_evidence_ids", tc.returned_evidence_ids},
+            {"prompt_tokens", tc.prompt_tokens},
+            {"completion_tokens", tc.completion_tokens},
+            {"estimated_cost_usd", tc.estimated_cost_usd},
+            {"latency_ms", tc.latency_ms},
+            {"status", tc.status},
+        });
+    }
+
+    nlohmann::json out{
+        {"report", *report},
+        {"tool_calls", std::move(calls_json)},
+    };
+    std::cout << out.dump(2) << '\n';
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -186,6 +243,12 @@ int main(int argc, char* argv[]) {
                 limit = std::stoi(argv[4]);
             }
             return run_clusters(argv[2], limit);
+        }
+        if (arg == "--investigate" && argc >= 3) {
+            return run_investigate(argv[2]);
+        }
+        if (arg == "--report" && argc >= 3) {
+            return run_report(argv[2]);
         }
         spdlog::error("Invalid arguments");
         print_usage(argv[0]);

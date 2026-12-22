@@ -13,6 +13,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     nlohmann-json3-dev \
     libspdlog-dev \
     libssl-dev \
+    libcurl4-openssl-dev \
     libgtest-dev \
     && rm -rf /var/lib/apt/lists/*
 
@@ -34,6 +35,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libhiredis1.1.0 \
     libspdlog1.12 \
     libssl3t64 \
+    libcurl4t64 \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --create-home --shell /usr/sbin/nologin rca
