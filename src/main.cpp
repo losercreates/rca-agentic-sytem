@@ -28,6 +28,7 @@ void print_usage(std::string_view prog) {
               << "  --ingest <bundle_dir>          Publish bundle to Redis Streams, cluster, and persist\n"
               << "  --ingest-all <synthetic_root>  Ingest all scenario subdirectories under root\n"
               << "  --clusters <incident_id> [--limit N]  Show top anomaly clusters for an incident\n"
+              << "  --list-incidents [--source SRC]       List stored incidents as JSON\n"
               << "  --investigate <incident_id>    Run bounded LLM RCA investigation and verify citations\n"
               << "  --report <incident_id>         Print stored RCA report and tool call trace\n"
               << "  --help                         Show this help message\n";
@@ -164,6 +165,42 @@ int run_clusters(const std::string& incident_id, int limit) {
     return 0;
 }
 
+int run_list_incidents(const std::optional<std::string>& source) {
+    if (source.has_value() && *source != "synthetic" && *source != "rcaeval_re3_ob") {
+        spdlog::error("Invalid --source filter: {} (expected synthetic or rcaeval_re3_ob)",
+                      *source);
+        return 2;
+    }
+    const auto cfg = rca::config::AppConfig::load();
+    rca::db::PgClient pg(cfg.postgres);
+    rca::db::TelemetryRepo repo(pg);
+
+    const auto incidents = repo.list_incidents(source);
+    nlohmann::json arr = nlohmann::json::array();
+    for (const auto& inc : incidents) {
+        nlohmann::json obj{
+            {"incident_id", inc.incident_id},
+            {"source", inc.source},
+            {"scenario_name", inc.scenario_name},
+            {"title", inc.title},
+            {"status", inc.status},
+            {"severity", inc.severity},
+            {"fault_started_at", inc.fault_started_at},
+            {"window_start", inc.window_start},
+            {"window_end", inc.window_end},
+            {"affected_services", inc.affected_services},
+            {"raw_log_count", inc.raw_log_count},
+            {"dedup_cluster_count", inc.dedup_cluster_count},
+        };
+        if (inc.ground_truth.has_value()) {
+            obj["ground_truth"] = *inc.ground_truth;
+        }
+        arr.push_back(std::move(obj));
+    }
+    std::cout << arr.dump(2) << '\n';
+    return 0;
+}
+
 int run_investigate(const std::string& incident_id) {
     const auto cfg = rca::config::AppConfig::load();
     rca::db::PgClient pg(cfg.postgres);
@@ -243,6 +280,13 @@ int main(int argc, char* argv[]) {
                 limit = std::stoi(argv[4]);
             }
             return run_clusters(argv[2], limit);
+        }
+        if (arg == "--list-incidents") {
+            std::optional<std::string> source;
+            if (argc >= 4 && std::string_view(argv[2]) == "--source") {
+                source = std::string(argv[3]);
+            }
+            return run_list_incidents(source);
         }
         if (arg == "--investigate" && argc >= 3) {
             return run_investigate(argv[2]);

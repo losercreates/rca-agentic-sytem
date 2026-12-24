@@ -74,6 +74,9 @@ jobs:
       - name: Generate and validate synthetic outage scenarios
         run: python3 -m scripts.synthetic.generate_scenarios --seed 42 --validate
 
+      - name: Run Python adapter and benchmark unit tests
+        run: python3 -m unittest discover -s scripts/tests -v
+
       - name: Run GoogleTest suite (ctest)
         run: ctest --preset debug --output-on-failure
 
@@ -81,4 +84,5 @@ jobs:
         run: |
           ./build/debug/rca_engine --health-check
           ./build/debug/rca_engine --ingest-all data/synthetic
+          ./build/debug/rca_engine --list-incidents --source synthetic
           ./build/debug/rca_engine --clusters inc_syn_04_bad_config_deploy --limit 10

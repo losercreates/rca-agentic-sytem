@@ -14,6 +14,10 @@ out/
 data/synthetic/*/
 !data/synthetic/.gitkeep
 
+# Raw & converted RCAEval RE3-OB telemetry (keep .gitkeep)
+data/rcaeval/*/
+!data/rcaeval/.gitkeep
+
 # IDE & OS
 .vscode/
 .idea/

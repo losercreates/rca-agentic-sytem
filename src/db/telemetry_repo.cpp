@@ -235,6 +235,48 @@ std::optional<core::Incident> TelemetryRepo::get_incident(const std::string& inc
     return inc;
 }
 
+std::vector<core::Incident> TelemetryRepo::list_incidents(
+    const std::optional<std::string>& source) {
+    pqxx::read_transaction tx(pg_.raw_connection());
+    const auto res = tx.exec_params(
+        "SELECT incident_id, source, scenario_name, title, status, severity,"
+        "  to_char(fault_started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'),"
+        "  to_char(window_start AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'),"
+        "  to_char(window_end AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'),"
+        "  array_to_json(affected_services)::text,"
+        "  raw_log_count, dedup_cluster_count,"
+        "  ground_truth::text, metadata::text "
+        "FROM incidents "
+        "WHERE ($1::text IS NULL OR source = $1) "
+        "ORDER BY source ASC, incident_id ASC",
+        source);
+
+    std::vector<core::Incident> out;
+    out.reserve(res.size());
+    for (const auto& r : res) {
+        core::Incident inc;
+        inc.incident_id = r[0].as<std::string>();
+        inc.source = r[1].as<std::string>();
+        inc.scenario_name = r[2].as<std::string>();
+        inc.title = r[3].as<std::string>();
+        inc.status = r[4].as<std::string>();
+        inc.severity = r[5].as<std::string>();
+        inc.fault_started_at = r[6].as<std::string>();
+        inc.window_start = r[7].as<std::string>();
+        inc.window_end = r[8].as<std::string>();
+        inc.affected_services =
+            nlohmann::json::parse(r[9].as<std::string>()).get<std::vector<std::string>>();
+        inc.raw_log_count = r[10].as<int>();
+        inc.dedup_cluster_count = r[11].as<int>();
+        if (!r[12].is_null()) {
+            inc.ground_truth = nlohmann::json::parse(r[12].as<std::string>());
+        }
+        inc.metadata = nlohmann::json::parse(r[13].as<std::string>());
+        out.push_back(std::move(inc));
+    }
+    return out;
+}
+
 std::vector<core::LogCluster> TelemetryRepo::get_top_log_clusters(const std::string& incident_id,
                                                                   int limit) {
     pqxx::read_transaction tx(pg_.raw_connection());

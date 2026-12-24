@@ -25,6 +25,9 @@ public:
 
     [[nodiscard]] std::optional<core::Incident> get_incident(const std::string& incident_id);
 
+    [[nodiscard]] std::vector<core::Incident> list_incidents(
+        const std::optional<std::string>& source = std::nullopt);
+
     [[nodiscard]] std::vector<core::LogCluster> get_top_log_clusters(
         const std::string& incident_id,
         int limit = 20);
