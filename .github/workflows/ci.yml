@@ -90,9 +90,6 @@ jobs:
   frontend-build:
     name: Frontend Type-Check & Build (React + Vite)
     runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: frontend
     steps:
       - name: Checkout repository (SHA-256 object format)
         env:
@@ -109,6 +106,7 @@ jobs:
           node-version: "22"
 
       - name: Install dependencies and build
+        working-directory: frontend
         run: |
           npm ci
           npm run build
