@@ -46,6 +46,16 @@ public:
     [[nodiscard]] std::vector<core::DeployEvent> get_recent_deploys(
         const core::DeployQuery& query);
 
+    /// Looks up a single cited evidence record by prefix (log_, span_, mw_, dep_) for Replay UI drill-down.
+    [[nodiscard]] std::optional<nlohmann::json> get_evidence_by_id(
+        const std::string& incident_id,
+        const std::string& evidence_id);
+
+    /// Returns top anomalous metric windows (with series points) for an incident overview.
+    [[nodiscard]] nlohmann::json get_incident_anomaly_metrics(
+        const std::string& incident_id,
+        int limit = 24);
+
 private:
     PgClient& pg_;
 };

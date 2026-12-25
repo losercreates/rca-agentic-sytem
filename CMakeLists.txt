@@ -33,6 +33,7 @@ endif()
 # Ubuntu 24.04's packaged libpqxx (7.8.x) is built with C++17 (without std::source_location).
 # Compile the libpqxx wrapper target as C++17 so Debug (-O0) builds match libpqxx.so's ABI.
 add_library(rca_db STATIC
+    src/config/config.cpp
     src/db/pg_client.cpp
     src/db/telemetry_repo.cpp
     src/db/rca_repo.cpp
@@ -60,7 +61,6 @@ target_link_libraries(rca_db
 )
 
 add_library(rca_core STATIC
-    src/config/config.cpp
     src/redis/redis_client.cpp
     src/ingest/drain_clusterer.cpp
     src/ingest/bundle_loader.cpp
@@ -70,6 +70,7 @@ add_library(rca_core STATIC
     src/agent/tool_router.cpp
     src/agent/investigator.cpp
     src/verify/citation_verifier.cpp
+    src/api/replay_server.cpp
 )
 
 target_include_directories(rca_core

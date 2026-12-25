@@ -514,4 +514,184 @@ std::vector<core::DeployEvent> TelemetryRepo::get_recent_deploys(const core::Dep
     return out;
 }
 
+std::optional<nlohmann::json> TelemetryRepo::get_evidence_by_id(const std::string& incident_id,
+                                                                const std::string& evidence_id) {
+    pqxx::read_transaction tx(pg_.raw_connection());
+
+    if (evidence_id.rfind("log_", 0) == 0) {
+        const auto res = tx.exec_params(
+            "SELECT log_id, incident_id,"
+            "  to_char(ts AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'),"
+            "  service, severity, trace_id, span_id, host, message, template_id, cluster_id,"
+            "  attributes::text "
+            "FROM logs WHERE incident_id = $1 AND log_id = $2",
+            incident_id, evidence_id);
+        if (res.empty()) return std::nullopt;
+        const auto& r = res[0];
+        return nlohmann::json{
+            {"type", "log"},
+            {"evidence_id", evidence_id},
+            {"data", {
+                {"log_id", r[0].as<std::string>()},
+                {"incident_id", r[1].as<std::string>()},
+                {"ts", r[2].as<std::string>()},
+                {"service", r[3].as<std::string>()},
+                {"severity", r[4].as<std::string>()},
+                {"trace_id", opt_str_col(r[5]).value_or("")},
+                {"span_id", opt_str_col(r[6]).value_or("")},
+                {"host", opt_str_col(r[7]).value_or("")},
+                {"message", r[8].as<std::string>()},
+                {"template_id", opt_str_col(r[9]).value_or("")},
+                {"cluster_id", opt_str_col(r[10]).value_or("")},
+                {"attributes", nlohmann::json::parse(r[11].as<std::string>())},
+            }},
+        };
+    }
+
+    if (evidence_id.rfind("span_", 0) == 0) {
+        const auto res = tx.exec_params(
+            "SELECT span_id, incident_id, trace_id, parent_span_id, service, operation_name,"
+            "  to_char(start_ts AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'),"
+            "  duration_ms, status_code, is_error, error_message, tags::text "
+            "FROM trace_spans WHERE incident_id = $1 AND span_id = $2",
+            incident_id, evidence_id);
+        if (res.empty()) return std::nullopt;
+        const auto& r = res[0];
+        return nlohmann::json{
+            {"type", "span"},
+            {"evidence_id", evidence_id},
+            {"data", {
+                {"span_id", r[0].as<std::string>()},
+                {"incident_id", r[1].as<std::string>()},
+                {"trace_id", r[2].as<std::string>()},
+                {"parent_span_id", opt_str_col(r[3]).value_or("")},
+                {"service", r[4].as<std::string>()},
+                {"operation_name", r[5].as<std::string>()},
+                {"start_ts", r[6].as<std::string>()},
+                {"duration_ms", r[7].as<double>()},
+                {"status_code", r[8].as<std::string>()},
+                {"is_error", r[9].as<bool>()},
+                {"error_message", opt_str_col(r[10]).value_or("")},
+                {"tags", nlohmann::json::parse(r[11].as<std::string>())},
+            }},
+        };
+    }
+
+    if (evidence_id.rfind("mw_", 0) == 0) {
+        const auto sum = tx.exec_params(
+            "SELECT metric_window_id, service, metric_name, MAX(unit),"
+            "  to_char(MIN(ts) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'),"
+            "  to_char(MAX(ts) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'),"
+            "  MIN(value), MAX(value), AVG(value),"
+            "  PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY value),"
+            "  COUNT(*), BOOL_OR(is_anomaly) "
+            "FROM metrics WHERE incident_id = $1 AND metric_window_id = $2 "
+            "GROUP BY metric_window_id, service, metric_name",
+            incident_id, evidence_id);
+        if (sum.empty()) return std::nullopt;
+        const auto& r = sum[0];
+
+        const auto pts = tx.exec_params(
+            "SELECT to_char(ts AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'),"
+            "  value, is_anomaly "
+            "FROM metrics WHERE incident_id = $1 AND metric_window_id = $2 "
+            "ORDER BY ts ASC LIMIT 120",
+            incident_id, evidence_id);
+        nlohmann::json series = nlohmann::json::array();
+        for (const auto& p : pts) {
+            series.push_back({
+                {"ts", p[0].as<std::string>()},
+                {"value", p[1].as<double>()},
+                {"is_anomaly", p[2].as<bool>()},
+            });
+        }
+        return nlohmann::json{
+            {"type", "metric_window"},
+            {"evidence_id", evidence_id},
+            {"data", {
+                {"metric_window_id", r[0].as<std::string>()},
+                {"service", r[1].as<std::string>()},
+                {"metric_name", r[2].as<std::string>()},
+                {"unit", r[3].as<std::string>()},
+                {"window_start", r[4].as<std::string>()},
+                {"window_end", r[5].as<std::string>()},
+                {"min", r[6].as<double>()},
+                {"max", r[7].as<double>()},
+                {"avg", r[8].as<double>()},
+                {"p95", r[9].as<double>()},
+                {"sample_count", r[10].as<int>()},
+                {"any_anomaly", r[11].as<bool>()},
+                {"points", std::move(series)},
+            }},
+        };
+    }
+
+    if (evidence_id.rfind("dep_", 0) == 0) {
+        const auto res = tx.exec_params(
+            "SELECT deploy_id, incident_id,"
+            "  to_char(ts AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'),"
+            "  service, event_type, version, prev_version, actor, commit_sha, diff_summary, metadata::text "
+            "FROM deploys WHERE incident_id = $1 AND deploy_id = $2",
+            incident_id, evidence_id);
+        if (res.empty()) return std::nullopt;
+        const auto& r = res[0];
+        return nlohmann::json{
+            {"type", "deploy"},
+            {"evidence_id", evidence_id},
+            {"data", {
+                {"deploy_id", r[0].as<std::string>()},
+                {"incident_id", r[1].as<std::string>()},
+                {"ts", r[2].as<std::string>()},
+                {"service", r[3].as<std::string>()},
+                {"event_type", r[4].as<std::string>()},
+                {"version", r[5].as<std::string>()},
+                {"prev_version", opt_str_col(r[6]).value_or("")},
+                {"actor", opt_str_col(r[7]).value_or("")},
+                {"commit_sha", opt_str_col(r[8]).value_or("")},
+                {"diff_summary", r[9].as<std::string>()},
+                {"metadata", nlohmann::json::parse(r[10].as<std::string>())},
+            }},
+        };
+    }
+
+    return std::nullopt;
+}
+
+nlohmann::json TelemetryRepo::get_incident_anomaly_metrics(const std::string& incident_id,
+                                                           int limit) {
+    pqxx::read_transaction tx(pg_.raw_connection());
+    const int safe_limit = clamp_int(limit, 1, 60);
+    const auto res = tx.exec_params(
+        "SELECT metric_window_id, service, metric_name, MAX(unit),"
+        "  to_char(MIN(ts) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'),"
+        "  to_char(MAX(ts) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'),"
+        "  MIN(value), MAX(value), AVG(value),"
+        "  PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY value),"
+        "  COUNT(*), BOOL_OR(is_anomaly) "
+        "FROM metrics WHERE incident_id = $1 "
+        "GROUP BY metric_window_id, service, metric_name "
+        "ORDER BY BOOL_OR(is_anomaly) DESC, MIN(ts) ASC "
+        "LIMIT $2",
+        incident_id, safe_limit);
+
+    nlohmann::json arr = nlohmann::json::array();
+    for (const auto& r : res) {
+        arr.push_back({
+            {"metric_window_id", r[0].as<std::string>()},
+            {"service", r[1].as<std::string>()},
+            {"metric_name", r[2].as<std::string>()},
+            {"unit", r[3].as<std::string>()},
+            {"window_start", r[4].as<std::string>()},
+            {"window_end", r[5].as<std::string>()},
+            {"min", r[6].as<double>()},
+            {"max", r[7].as<double>()},
+            {"avg", r[8].as<double>()},
+            {"p95", r[9].as<double>()},
+            {"sample_count", r[10].as<int>()},
+            {"any_anomaly", r[11].as<bool>()},
+        });
+    }
+    return arr;
+}
+
 }  // namespace rca::db

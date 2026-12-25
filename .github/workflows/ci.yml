@@ -86,3 +86,29 @@ jobs:
           ./build/debug/rca_engine --ingest-all data/synthetic
           ./build/debug/rca_engine --list-incidents --source synthetic
           ./build/debug/rca_engine --clusters inc_syn_04_bad_config_deploy --limit 10
+
+  frontend-build:
+    name: Frontend Type-Check & Build (React + Vite)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository (SHA-256 object format)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --depth=1 origin "${GITHUB_SHA}"
+          git checkout --detach FETCH_HEAD
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies and build
+        run: |
+          npm ci
+          npm run build

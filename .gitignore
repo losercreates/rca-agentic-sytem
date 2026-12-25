@@ -18,6 +18,10 @@ data/synthetic/*/
 data/rcaeval/*/
 !data/rcaeval/.gitkeep
 
+# Frontend build & dependencies
+frontend/node_modules/
+frontend/dist/
+
 # IDE & OS
 .vscode/
 .idea/

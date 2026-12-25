@@ -2,6 +2,8 @@
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
+#include <atomic>
+#include <csignal>
 #include <exception>
 #include <filesystem>
 #include <iostream>
@@ -10,6 +12,7 @@
 #include <vector>
 
 #include "rca/agent/investigator.hpp"
+#include "rca/api/replay_server.hpp"
 #include "rca/config/config.hpp"
 #include "rca/db/pg_client.hpp"
 #include "rca/db/rca_repo.hpp"
@@ -31,6 +34,7 @@ void print_usage(std::string_view prog) {
               << "  --list-incidents [--source SRC]       List stored incidents as JSON\n"
               << "  --investigate <incident_id>    Run bounded LLM RCA investigation and verify citations\n"
               << "  --report <incident_id>         Print stored RCA report and tool call trace\n"
+              << "  --serve [--port N]             Run read-only Replay API on 127.0.0.1 (default 8080)\n"
               << "  --help                         Show this help message\n";
 }
 
@@ -252,6 +256,28 @@ int run_report(const std::string& incident_id) {
     return 0;
 }
 
+std::atomic<bool> g_stop_server{false};
+
+void handle_signal(int /*sig*/) {
+    g_stop_server.store(true);
+}
+
+int run_serve(std::uint16_t port) {
+    const auto cfg = rca::config::AppConfig::load();
+    rca::db::PgClient pg(cfg.postgres);
+    rca::db::TelemetryRepo telemetry_repo(pg);
+    rca::db::RcaRepo rca_repo(pg);
+    rca::redis::RedisClient redis(cfg.redis);
+
+    g_stop_server.store(false);
+    std::signal(SIGINT, handle_signal);
+    std::signal(SIGTERM, handle_signal);
+
+    rca::api::ReplayServer server(pg, telemetry_repo, rca_repo, redis);
+    server.serve(port, g_stop_server);
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -293,6 +319,18 @@ int main(int argc, char* argv[]) {
         }
         if (arg == "--report" && argc >= 3) {
             return run_report(argv[2]);
+        }
+        if (arg == "--serve") {
+            std::uint16_t port = 8080;
+            if (argc >= 4 && std::string_view(argv[2]) == "--port") {
+                const int parsed = std::stoi(argv[3]);
+                if (parsed < 1024 || parsed > 65535) {
+                    spdlog::error("Port must be in [1024, 65535]");
+                    return 2;
+                }
+                port = static_cast<std::uint16_t>(parsed);
+            }
+            return run_serve(port);
         }
         spdlog::error("Invalid arguments");
         print_usage(argv[0]);

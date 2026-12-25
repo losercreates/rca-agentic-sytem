@@ -20,7 +20,7 @@ A local-first, production-styled **AI-powered SRE Incident Triage & Root Cause A
 | **Phase 2** | C++ Redis Streams ingestion worker, Drain-style log template deduplicator/clusterer, telemetry query layer, compression ratio & query latency tests | **Complete** |
 | **Phase 3** | OpenAI-compatible C++ LLM Gateway (OpenRouter / Gemini Tier 1), 4 read-only tool handlers, max-6-step state machine, JSON schema validator, deterministic C++ citation verifier | **Complete** |
 | **Phase 4** | RCAEval `RE3-OB` ingestion adapter (30 real Google Online Boutique gRPC failures) + automated benchmark harness generating Markdown accuracy/citation/latency/cost report | **Complete** |
-| **Phase 5** | Lightweight React + Vite Incident Replay UI, architecture diagrams, demo replay script | Planned |
+| **Phase 5** | Lightweight React + Vite Incident Replay UI, architecture diagrams, demo replay script | **Complete** |
 
 ---
 

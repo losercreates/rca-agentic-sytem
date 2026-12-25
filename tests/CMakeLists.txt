@@ -125,3 +125,20 @@ gtest_discover_tests(integration_investigator_test
     PROPERTIES
         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
+
+add_executable(unit_replay_api_test
+    unit_replay_api_test.cpp
+)
+
+target_compile_options(unit_replay_api_test
+    PRIVATE
+        $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic -Wconversion>
+)
+
+target_link_libraries(unit_replay_api_test
+    PRIVATE
+        rca_core
+        GTest::gtest_main
+)
+
+gtest_discover_tests(unit_replay_api_test)
